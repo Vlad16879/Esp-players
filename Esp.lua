@@ -1,79 +1,49 @@
--- Поместить в StarterPlayerScripts или в инвентарь игрока
-
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
--- Создаем интерфейс для карты
+-- Настройки карты
+local currentZoom = 50 -- Базовая дистанция масштабирования (чем меньше, тем ближе)
+local minZoom = 20 -- Минимальное приближение
+local maxZoom = 100 -- Максимальное отдаление
+
+-- Создаем интерфейс
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "PlayerMapGui"
 screenGui.Parent = playerGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0.3, 0, 0.3, 0)
-frame.Position = UDim2.new(0.7, 0, 0.1, 0)
+frame.Size = UDim2.new(0.35, 0, 0.4, 0)
+frame.Position = UDim2.new(0.6, 0, 0.05, 0)
 frame.BackgroundColor3 = Color3.new(0.1, 0.1, 0.2)
 frame.BackgroundTransparency = 0.5
 frame.BorderSizePixel = 2
 frame.Parent = screenGui
 
 local mapFrame = Instance.new("Frame")
-mapFrame.Size = UDim2.new(0.9, 0, 0.9, 0)
-mapFrame.Position = UDim2.new(0.05, 0, 0.05, 0)
+mapFrame.Size = UDim2.new(0.9, 0, 0.8, 0)
+mapFrame.Position = UDim2.new(0.05, 0, 0.15, 0)
 mapFrame.BackgroundColor3 = Color3.new(0.05, 0.05, 0.1)
+mapFrame.ClipsDescendants = true -- Обрезаем маркеры за пределами
 mapFrame.Parent = frame
 
-local title = Instance.new("TextLabel")
-title.Text = "Карта игроков"
-title.Size = UDim2.new(1, 0, 0.1, 0)
-title.Position = UDim2.new(0, 0, -0.1, 0)
-title.TextColor3 = Color3.new(1, 1, 1)
-title.BackgroundTransparency = 1
-title.Parent = frame
+-- Кнопки для зума (для мобильных устройств)
+local zoomInButton = Instance.new("TextButton")
+zoomInButton.Text = "+"
+zoomInButton.Size = UDim2.new(0.1, 0, 0.1, 0)
+zoomInButton.Position = UDim2.new(0.8, 0, 0.05, 0)
+zoomInButton.Parent = frame
 
--- Таблица для хранения элементов игроков
-local playerMarkers = {}
+local zoomOutButton = Instance.new("TextButton")
+zoomOutButton.Text = "-"
+zoomOutButton.Size = UDim2.new(0.1, 0, 0.1, 0)
+zoomOutButton.Position = UDim2.new(0.9, 0, 0.05, 0)
+zoomOutButton.Parent = frame
 
-local function updatePlayerMarkers()
-    -- Очищаем старые маркеры
-    for _, marker in pairs(playerMarkers) do
-        marker:Destroy()
-    end
-    playerMarkers = {}
-    
-    -- Получаем всех игроков
-    local players = Players:GetPlayers()
-    
-    for _, player in ipairs(players) do
-        if player ~= localPlayer and player.Character then
-            local character = player.Character
-            local humanoid = character:FindFirstChildOfClass("Humanoid")
-            
-            if humanoid then
-                -- Создаем маркер для игрока
-                local marker = Instance.new("Frame")
-                marker.Size = UDim2.new(0.02, 0, 0.02, 0)
-                marker.AnchorPoint = Vector2.new(0.5, 0.5)
-                marker.BackgroundColor3 = player.TeamColor.Color
-                marker.BorderSizePixel = 0
-                marker.Parent = mapFrame
-                
-                -- Добавляем текст с именем и здоровьем
-                local label = Instance.new("TextLabel")
-                label.Text = player.Name .. " (" .. humanoid.Health .. "/" .. humanoid.MaxHealth .. ")"
-                label.Size = UDim2.new(2, 0, 1, 0)
-                label.Position = UDim2.new(1, 0, 0, 0)
-                label.TextColor3 = Color3.new(1, 1, 1)
-                label.TextScaled = true
-                label.BackgroundTransparency = 1
-                label.Parent = marker
-                
-                playerMarkers[player] = marker
-            end
-        end
-    end
-end
+-- Остальной код (маркеры игроков) остается как в предыдущем скрипте...
 
+-- Функция обновления позиций с учетом зума
 local function updatePositions()
     if not localPlayer.Character then return end
     
@@ -89,31 +59,54 @@ local function updatePositions()
             local humanoid = character:FindFirstChildOfClass("Humanoid")
             
             if rootPart and humanoid then
-                -- Обновляем позицию маркера
-                local offset = (rootPart.Position - localPosition) / 50 -- Масштабирование
+                local offset = (rootPart.Position - localPosition) / currentZoom -- Используем переменную зума!
                 marker.Position = UDim2.new(0.5, offset.X, 0.5, -offset.Z)
                 
-                -- Обновляем здоровье
                 local label = marker:FindFirstChildOfClass("TextLabel")
                 if label then
-                    label.Text = player.Name .. " (" .. math.floor(humanoid.Health) .. "/" .. humanoid.MaxHealth .. ")"
+                    label.Text = player.Name .. " ("..math.floor(humanoid.Health).."/"..humanoid.MaxHealth..")"
                 end
             end
         end
     end
 end
 
--- Обновляем маркеры при подключении/отключении игроков
-Players.PlayerAdded:Connect(updatePlayerMarkers)
-Players.PlayerRemoving:Connect(function(player)
-    if playerMarkers[player] then
-        playerMarkers[player]:Destroy()
-        playerMarkers[player] = nil
+-- Управление зумом на ПК (колесико мыши)
+UserInputService.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseWheel then
+        currentZoom = math.clamp(currentZoom - input.Position.Z*5, minZoom, maxZoom)
     end
 end)
 
--- Первоначальное создание маркеров
-updatePlayerMarkers()
+-- Управление зумом на мобильных устройствах
+zoomInButton.MouseButton1Click:Connect(function()
+    currentZoom = math.clamp(currentZoom - 5, minZoom, maxZoom)
+end)
 
--- Обновляем позиции каждые кадр
-game:GetService("RunService").RenderStepped:Connect(updatePositions)
+zoomOutButton.MouseButton1Click:Connect(function()
+    currentZoom = math.clamp(currentZoom + 5, minZoom, maxZoom)
+end)
+
+-- Жесты для зума (двумя пальцами)
+local touchStartDistance = nil
+local function handleTouchInput(input, processed)
+    if not processed and input.UserInputType == Enum.UserInputType.Touch then
+        local touches = UserInputService:GetTouchInputs()
+        
+        if #touches == 2 then
+            local pos1 = touches[1].Position
+            local pos2 = touches[2].Position
+            local currentDistance = (pos1 - pos2).Magnitude
+            
+            if input.UserInputState == Enum.UserInputState.Begin then
+                touchStartDistance = currentDistance
+            elseif input.UserInputState == Enum.UserInputState.Change and touchStartDistance then
+                local delta = currentDistance - touchStartDistance
+                currentZoom = math.clamp(currentZoom - delta/10, minZoom, maxZoom)
+                touchStartDistance = currentDistance
+            end
+        end
+    end
+end
+
+UserInputService.InputChanged:Connect(handleTouchInput)
